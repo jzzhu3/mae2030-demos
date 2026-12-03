@@ -23,6 +23,10 @@
   .presets button, .btn { border:1px solid var(--line); background:#fff; color:var(--navy); font:inherit; font-size:14px; padding:6px 11px; border-radius:8px; cursor:pointer; }
   .presets button.on { border-color:var(--orange); background:var(--cream); font-weight:700; }
   .btn.primary { background:var(--orange); border-color:var(--orange); color:#fff; font-weight:700; min-width:86px; }
+  .btn.retro { border-color:var(--orange); color:var(--orange); font-weight:700; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .ctl.narrow { max-width:380px; }
+  .hint { font-size:14px; color:var(--grey); }
   .sliders { display:flex; flex-wrap:wrap; gap:12px 28px; }
   .ctl { display:flex; flex-direction:column; min-width:220px; flex:1; }
   .ctl label { font-size:16px; font-weight:700; display:flex; justify-content:space-between; gap:8px; }
@@ -89,6 +93,11 @@
       <label class="chk"><input id="wedge" type="checkbox">Equal-area wedges (Kepler II)</label>
       <label class="chk"><input id="vvec" type="checkbox" checked>Velocity vector</label>
     </div>
+    <div class="bar">
+      <button class="btn retro" id="retro">Fire retrorockets</button>
+      <div class="ctl narrow"><label><span>Retro Δ<span class="m">V</span>, opposite to the motion</span><span class="v" id="dvVal"></span></label><input id="dv" type="range" min="20" max="400" step="5" value="100"></div>
+      <span class="hint">Mercury: 3 solid rockets, about 1,000 lbf for 10 s each ≈ 100 m/s (our estimate). Glenn fired near the end of his third orbit.</span>
+    </div>
   </div>
 
   <div class="grid">
@@ -100,6 +109,8 @@
         <span><i style="background:#c0392b"></i>Perigee</span>
         <span><i style="background:#1E2A4A"></i>Apogee</span>
         <span id="lgBurn" hidden><i style="background:#2e7d32"></i>Burnout point</span>
+        <span id="lgRetro" hidden><i style="background:#7b3fa0"></i>Retrofire</span>
+        <span id="lgSplash" hidden><i style="background:#1f6fb2"></i>Splashdown</span>
         <span><i class="ln" style="background:#9cc3ea"></i>100 km (edge of atmosphere)</span>
       </div>
       <div class="status" id="status"></div>
@@ -119,13 +130,13 @@
         <tr><td>Trajectory</td><td class="n" id="tType"></td></tr>
       </table>
       <div class="nasa" id="nasa"></div>
-      <div class="note">Two-body model: spherical Earth, <span class="m">R</span> = 6378 km, <span class="m">k</span>² = <span class="m">GM</span> = 3.986 × 10¹⁴ m³/s², no drag, no Earth rotation. Same values as the lecture slides.</div>
+      <div class="note">Two-body model: spherical Earth, <span class="m">R</span> = 6378 km, <span class="m">k</span>² = <span class="m">GM</span> = 3.986 × 10¹⁴ m³/s², no Earth rotation. Same values as the lecture slides. Below 120 km only: a simple exponential atmosphere acting on a Mercury-size capsule (1,100 kg, 1.9 m heat shield), with the drogue chute at 6.4 km and the main chute at 3 km.</div>
     </div>
   </div>
 
   <div class="grid">
     <div class="card">
-      <h2>One orbit · altitude and speed vs. time</h2>
+      <h2 id="chartTitle">One orbit · altitude and speed vs. time</h2>
       <canvas id="chart"></canvas>
       <div class="legend">
         <span><i class="ln" style="background:#1E2A4A"></i>Altitude (left axis)</span>
@@ -136,7 +147,7 @@
     <div class="card">
       <h2>Live readout</h2>
       <div class="live">
-        <div><span>Elapsed time</span><b id="lT"></b></div>
+        <div><span>Time since orbit insertion</span><b id="lT"></b></div>
         <div><span>Orbit number</span><b id="lN"></b></div>
         <div><span>Altitude</span><b id="lAlt"></b></div>
         <div><span>Speed <span class="m">V</span></span><b id="lV"></b></div>
@@ -144,8 +155,15 @@
         <div><span>Tangential <span class="m">V<sub>θ</sub></span></span><b id="lVt"></b></div>
         <div class="const"><span><span class="m">h</span> = <span class="m">r V<sub>θ</sub></span></span><b id="lH"></b></div>
         <div class="const"><span><span class="m">H/m</span></span><b id="lEn"></b></div>
+        <div><span>Deceleration</span><b id="lG"></b></div>
+        <div><span>Peak reentry deceleration</span><b id="lGmax"></b></div>
+        <div><span>Retrofire at</span><b id="lRetro"></b></div>
+        <div><span>Splashdown at</span><b id="lSplash"></b></div>
+        <div><span>Retrofire → splashdown</span><b id="lDur"></b></div>
+        <div><span>Downrange from retrofire</span><b id="lRange"></b></div>
       </div>
-      <div class="note">Altitude, speed and both velocity components keep changing, but the two orange numbers stay constant: angular momentum and energy are conserved (§8.4.1).</div>
+      <div class="note">While the capsule coasts above the atmosphere, altitude and speed keep changing but the two orange numbers stay constant: angular momentum and energy are conserved (§8.4.1). A retrofire or air drag changes them.</div>
+      <div class="note" id="glennRef" hidden>Friendship 7: retrofire at 4:30:30 and splashdown at 4:55:30 after launch (orbit insertion came about 5 min after launch); peak reentry deceleration about 8 g. This model has no Earth rotation, so compare the peak g, not the landing spot.</div>
     </div>
   </div>
 </main>
@@ -157,9 +175,16 @@
   const R = 6378e3;           // m
   const ATM = 100e3;          // m, edge of atmosphere marker
   const NASA_TAU = 88 + 29 / 60; // min, Friendship 7 measured period
+  // reentry model (below 120 km only)
+  const H_ATM = 120e3, RHO0 = 1.225, HS = 7250;          // exponential atmosphere
+  const M_CAP = 1100;                                      // kg, capsule after retropack jettison
+  const CDA_CAP = 1.5 * Math.PI * 0.945 * 0.945;           // m^2, blunt heat shield
+  const CDA_DROGUE = 0.6 * Math.PI * 0.9 * 0.9;            // m^2, 1.8 m drogue at 6.4 km
+  const CDA_MAIN = 0.8 * Math.PI * 9.6 * 9.6;              // m^2, 19.2 m main chute at 3 km
+  const G0 = 9.81;
 
   const $ = id => document.getElementById(id);
-  const hpEl = $('hp'), haEl = $('ha'), h0El = $('h0'), v0El = $('v0'), g0El = $('g0');
+  const hpEl = $('hp'), haEl = $('ha'), h0El = $('h0'), v0El = $('v0'), g0El = $('g0'), dvEl = $('dv');
 
   // apogee slider: log scale 100 .. 40000 km
   const HA_MIN = 100, HA_MAX = 40000;
@@ -289,47 +314,119 @@
     const vtxt = 'Reference speeds at the burnout altitude: <span class="m">V</span><sub>circ</sub> = ' + (o.vcirc / 1e3).toFixed(2) +
                  ' km/s, <span class="m">V</span><sub>esc</sub> = ' + (o.vesc / 1e3).toFixed(2) + ' km/s.';
     if (!o.ell) { st.className = 'status ok'; st.innerHTML = '<b>H/m ≥ 0: the capsule escapes Earth.</b> ' + vtxt; }
-    else if (o.hits) { st.className = 'status warn'; st.innerHTML = '<b>H/m &lt; 0, so it is bound, but the perigee is below the surface: the capsule hits Earth.</b> ' + vtxt; }
-    else if (o.inAtm) { st.className = 'status warn'; st.innerHTML = '<b>Bound, but the perigee (' + fmtAlt(o.rmin) + ') is inside the atmosphere: drag would bring the capsule down (drag is not modeled).</b> ' + vtxt; }
+    else if (o.hits) { st.className = 'status warn'; st.innerHTML = '<b>H/m &lt; 0, so it is bound, but the perigee is below the surface: the capsule falls back into the atmosphere and comes down.</b> ' + vtxt; }
+    else if (o.inAtm) { st.className = 'status warn'; st.innerHTML = '<b>Bound, but the perigee (' + fmtAlt(o.rmin) + ') is inside the atmosphere: drag brings the capsule down on its first pass.</b> ' + vtxt; }
     else { st.className = 'status ok'; st.innerHTML = '<b>Bound orbit; the perigee clears the atmosphere.</b> ' + vtxt; }
+    baseStatus = { cls: st.className, html: st.innerHTML };
+    $('glennRef').hidden = preset !== 'glenn';
   }
+  let baseStatus = null;
+  function setStatus(cls, html) { const st = $('status'); st.className = 'status ' + cls; st.innerHTML = html; }
 
-  // ---------- simulation (RK4, two-body) ----------
+  // ---------- simulation (RK4: gravity + drag below 120 km) ----------
   let S = null, playing = true;
   function resetSim() {
     const o = O, th = o.th0;
     const vk = Math.sqrt(K2 / o.p);
     S = { t: 0, x: o.r0 * Math.cos(th), y: o.r0 * Math.sin(th),
-          vx: -vk * Math.sin(th), vy: vk * (o.e + Math.cos(th)), done: '', trail: [] };
+          vx: -vk * Math.sin(th), vy: vk * (o.e + Math.cos(th)), done: '', trail: [],
+          retro: null, post: null, entered: null, splash: null, gmax: 0, gnow: 0, hist: [], lastHist: -1e9, tDrogue: null, tMain: null };
     if (o.p === 0) { S.vx = o.V0 * Math.cos(th); S.vy = o.V0 * Math.sin(th); }
+    $('retro').disabled = false;
+    $('lgRetro').hidden = true; $('lgSplash').hidden = true;
+    if (baseStatus) { const st = $('status'); st.className = baseStatus.cls; st.innerHTML = baseStatus.html; }
+    chartMode();
   }
-  function acc(x, y) { const r2 = x * x + y * y, r = Math.sqrt(r2), f = -K2 / (r2 * r); return [f * x, f * y]; }
+  function cda(hgt) {
+    let c = CDA_CAP;
+    if (S.entered) {
+      if (hgt < 6400) { if (S.tDrogue == null) S.tDrogue = S.t; c += CDA_DROGUE * Math.min(1, (S.t - S.tDrogue) / 3); }
+      if (hgt < 3000) { if (S.tMain == null) S.tMain = S.t; const f = Math.min(1, (S.t - S.tMain) / 12); c += CDA_MAIN * f * f; } // chute inflates over ~12 s
+    }
+    return c;
+  }
+  function accel(x, y, vx, vy) {
+    const r2 = x * x + y * y, r = Math.sqrt(r2), f = -K2 / (r2 * r);
+    let ax = f * x, ay = f * y, d = 0;
+    const hgt = r - R;
+    if (hgt < H_ATM) {
+      const v = Math.hypot(vx, vy);
+      if (v > 0) { d = 0.5 * RHO0 * Math.exp(-Math.max(0, hgt) / HS) * v * v * cda(hgt) / M_CAP; ax -= d * vx / v; ay -= d * vy / v; }
+    }
+    return [ax, ay, d];
+  }
   function rk4(s, dt) {
-    const [a1x, a1y] = acc(s.x, s.y);
-    const x2 = s.x + s.vx * dt / 2, y2 = s.y + s.vy * dt / 2, vx2 = s.vx + a1x * dt / 2, vy2 = s.vy + a1y * dt / 2;
-    const [a2x, a2y] = acc(x2, y2);
-    const x3 = s.x + vx2 * dt / 2, y3 = s.y + vy2 * dt / 2, vx3 = s.vx + a2x * dt / 2, vy3 = s.vy + a2y * dt / 2;
-    const [a3x, a3y] = acc(x3, y3);
-    const x4 = s.x + vx3 * dt, y4 = s.y + vy3 * dt, vx4 = s.vx + a3x * dt, vy4 = s.vy + a3y * dt;
-    const [a4x, a4y] = acc(x4, y4);
+    const k1 = accel(s.x, s.y, s.vx, s.vy);
+    const x2 = s.x + s.vx * dt / 2, y2 = s.y + s.vy * dt / 2, vx2 = s.vx + k1[0] * dt / 2, vy2 = s.vy + k1[1] * dt / 2;
+    const k2 = accel(x2, y2, vx2, vy2);
+    const x3 = s.x + vx2 * dt / 2, y3 = s.y + vy2 * dt / 2, vx3 = s.vx + k2[0] * dt / 2, vy3 = s.vy + k2[1] * dt / 2;
+    const k3 = accel(x3, y3, vx3, vy3);
+    const x4 = s.x + vx3 * dt, y4 = s.y + vy3 * dt, vx4 = s.vx + k3[0] * dt, vy4 = s.vy + k3[1] * dt;
+    const k4 = accel(x4, y4, vx4, vy4);
     s.x += dt / 6 * (s.vx + 2 * vx2 + 2 * vx3 + vx4);
     s.y += dt / 6 * (s.vy + 2 * vy2 + 2 * vy3 + vy4);
-    s.vx += dt / 6 * (a1x + 2 * a2x + 2 * a3x + a4x);
-    s.vy += dt / 6 * (a1y + 2 * a2y + 2 * a3y + a4y);
+    s.vx += dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+    s.vy += dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
     s.t += dt;
+    return accel(s.x, s.y, s.vx, s.vy)[2];
   }
+  function inAtmosphere() { return Math.hypot(S.x, S.y) - R < H_ATM + 10e3; }
   function step(dtSim) {
     if (S.done) return;
-    const hmax = O.ell ? Math.max(1, O.tau / 4000) : 5;
-    const n = Math.max(1, Math.ceil(dtSim / hmax)), dt = dtSim / n;
-    for (let i = 0; i < n; i++) {
-      rk4(S, dt);
-      const r = Math.hypot(S.x, S.y);
-      if (r < R) { S.done = 'impact'; break; }
+    let left = dtSim;
+    while (left > 1e-9) {
+      const hgt = Math.hypot(S.x, S.y) - R;
+      const hmax = hgt < H_ATM + 10e3 ? 0.25 : (O.ell ? Math.max(1, O.tau / 4000) : 5);
+      const dt = Math.min(hmax, left); left -= dt;
+      const d = rk4(S, dt);
+      const r = Math.hypot(S.x, S.y), alt2 = r - R;
+      S.gnow = d / G0; if (alt2 > 6400 && S.gnow > S.gmax) S.gmax = S.gnow;   // peak during reentry, before the chutes
+      if (!S.entered && alt2 < H_ATM) { S.entered = { t: S.t }; chartMode(); }
+      if ((S.retro || S.entered) && S.t - S.lastHist >= 1) {
+        S.hist.push([S.t, alt2 / 1e3, Math.hypot(S.vx, S.vy) / 1e3, S.gnow]); S.lastHist = S.t;
+      }
+      if (r <= R) { S.done = 'splash'; S.splash = { t: S.t, x: S.x, y: S.y }; onSplash(); break; }
       if (!O.ell && r > 12 * R) { S.done = 'escaped'; break; }
     }
     S.trail.push([S.x, S.y]);
-    if (S.trail.length > 900) S.trail.shift();
+    if (S.trail.length > 1500) S.trail.shift();
+  }
+  function osculating(x, y, vx, vy) {
+    const r = Math.hypot(x, y), v2 = vx * vx + vy * vy, h = x * vy - y * vx, rv = x * vx + y * vy;
+    const ex = ((v2 - K2 / r) * x - rv * vx) / K2, ey = ((v2 - K2 / r) * y - rv * vy) / K2;
+    const e = Math.hypot(ex, ey), p = h * h / K2;
+    return { p, e, w: Math.atan2(ey, ex), rmin: p / (1 + e) };
+  }
+  function fireRetro() {
+    if (S.done || S.retro) return;
+    const dv = +dvEl.value, v = Math.hypot(S.vx, S.vy);
+    S.vx -= dv * S.vx / v; S.vy -= dv * S.vy / v;
+    S.retro = { t: S.t, x: S.x, y: S.y, dv };
+    S.post = osculating(S.x, S.y, S.vx, S.vy);
+    S.lastHist = -1e9; S.hist = [];
+    $('retro').disabled = true; $('lgRetro').hidden = false;
+    const pa = (S.post.rmin - R) / 1e3;
+    const where = pa < 0 ? 'below the surface' : pa.toFixed(0) + ' km';
+    setStatus(pa < H_ATM / 1e3 ? 'warn' : 'ok', '<b>Retrofire: Δ<span class="m">V</span> = ' + dv + ' m/s.</b> The new perigee is ' + where +
+      (pa < H_ATM / 1e3 ? ', inside the atmosphere, so the capsule heads for reentry.' : ', still above the atmosphere: not enough to come home. Restart and try a larger Δ<span class="m">V</span>.'));
+    chartMode();
+  }
+  function onSplash() {
+    $('lgSplash').hidden = false; $('retro').disabled = true;
+    const ref = S.retro || S.entered;
+    const mins = ((S.splash.t - ref.t) / 60).toFixed(1);
+    const vland = Math.hypot(S.vx, S.vy);
+    let txt = '<b>Splashdown ' + mins + ' min after ' + (S.retro ? 'retrofire' : 'entering the atmosphere') + '.</b> Peak reentry deceleration ' + S.gmax.toFixed(1) + ' g; landing speed about ' + vland.toFixed(0) + ' m/s under the main chute.';
+    if (S.retro) txt += ' Downrange ' + Math.round(downrange()).toLocaleString() + ' km from the retrofire point.';
+    if (preset === 'glenn' || (S.retro && Math.abs(S.retro.dv - 100) < 1)) txt += ' Mercury orbital flights peaked near 8 g.';
+    setStatus('ok', txt);
+    chartMode();
+  }
+  function downrange() {
+    if (!S.retro || !S.splash) return NaN;
+    let d = Math.atan2(S.splash.y, S.splash.x) - Math.atan2(S.retro.y, S.retro.x);
+    while (d < 0) d += 2 * Math.PI;
+    return d * R / 1e3;
   }
 
   // ---------- canvas helpers ----------
@@ -403,7 +500,7 @@
     ctx.fillStyle = '#fbfcfe'; ctx.fillRect(0, 0, w, h);
 
     // equal-area wedges
-    if ($('wedge').checked && O.ell && !O.hits) {
+    if ($('wedge').checked && O.ell && !O.hits && !S.post && !S.entered) {
       const N = 12;
       for (let k = 0; k < N; k++) {
         const t1 = kepTheta(2 * Math.PI * k / N), t2 = kepTheta(2 * Math.PI * (k + 1) / N);
@@ -423,34 +520,40 @@
     ctx.beginPath(); ctx.arc(cx, cy, D(R + ATM) * sc, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
     label(ctx, 'Earth', cx, cy, '#1E2A4A', 15, 'center', true);
 
-    // the conic
-    const thLim = O.ell ? Math.PI : Math.acos(-1 / O.e) - 0.02;
-    const N = 720;
-    let prevIn = null;
-    for (let i = 0; i <= N; i++) {
-      const th = -thLim + 2 * thLim * i / N, r = rOf(th);
-      if (!O.ell && D(r) > 3.6 * R) { prevIn = null; continue; }
-      const inside = r < R;
-      const [px, py] = polar(r, th);
-      if (prevIn === null || inside !== prevIn) {
-        if (prevIn !== null) ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(px, py);
-        ctx.setLineDash(inside ? [3, 5] : []);
-        ctx.strokeStyle = inside ? 'rgba(30,42,74,0.35)' : '#1E2A4A'; ctx.lineWidth = inside ? 1.2 : 2;
-      } else ctx.lineTo(px, py);
-      prevIn = inside;
-    }
-    ctx.stroke(); ctx.setLineDash([]);
+    // the conic(s)
+    const drawConic = (p, e, w, solid, faded) => {
+      const ell = e < 1;
+      const thLim = ell ? Math.PI : Math.acos(-1 / e) - 0.02;
+      const N = 720; let prevIn = null;
+      for (let i = 0; i <= N; i++) {
+        const th = -thLim + 2 * thLim * i / N, r = p / (1 + e * Math.cos(th));
+        if (!ell && D(r) > 3.6 * R) { if (prevIn !== null) ctx.stroke(); prevIn = null; continue; }
+        const inside = r < R;
+        const [px, py] = polar(r, th + w);
+        if (prevIn === null || inside !== prevIn) {
+          if (prevIn !== null) ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(px, py);
+          ctx.setLineDash(inside ? [3, 5] : (faded ? [6, 6] : []));
+          ctx.strokeStyle = inside ? 'rgba(30,42,74,0.30)' : solid; ctx.lineWidth = inside ? 1.2 : 2;
+        } else ctx.lineTo(px, py);
+        prevIn = inside;
+      }
+      if (prevIn !== null) ctx.stroke(); ctx.setLineDash([]);
+    };
+    if (S.post) { drawConic(O.p, O.e, 0, 'rgba(30,42,74,0.30)', true); drawConic(S.post.p, S.post.e, S.post.w, 'rgba(123,63,160,0.75)', true); }
+    else drawConic(O.p, O.e, 0, '#1E2A4A', false);
 
     // perigee / apogee / burnout markers
     const dot = (x, y, col, r = 5) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill(); };
     const [ppx, ppy] = polar(O.rmin, 0);
-    if (!O.hits) { dot(ppx, ppy, '#c0392b'); label(ctx, 'perigee', ppx + 10, ppy - 14, '#c0392b', 13, 'left', true); }
-    if (O.ell && O.e > 1e-3) {
+    if (!O.hits && !S.post) { dot(ppx, ppy, '#c0392b'); label(ctx, 'perigee', ppx + 10, ppy - 14, '#c0392b', 13, 'left', true); }
+    if (O.ell && O.e > 1e-3 && !S.post) {
       const [apx, apy] = polar(O.rmax, Math.PI);
       dot(apx, apy, '#1E2A4A'); label(ctx, 'apogee', apx - 10, apy - 14, '#1E2A4A', 13, 'right', true);
     }
     if (mode === 'BO') { const [bx, by] = polar(O.r0, O.th0); dot(bx, by, '#2e7d32', 6); label(ctx, 'burnout', bx + 9, by + 14, '#2e7d32', 13, 'left', true); }
+    if (S.retro) { const [rx, ry] = toScreen(S.retro.x, S.retro.y); dot(rx, ry, '#7b3fa0', 6); label(ctx, 'retrofire', rx + 9, ry - 14, '#7b3fa0', 13, 'left', true); }
+    if (S.splash) { const [qx, qy] = toScreen(S.splash.x, S.splash.y); dot(qx, qy, '#1f6fb2', 7); label(ctx, 'splashdown', qx + 10, qy + 14, '#1f6fb2', 13, 'left', true); }
 
     // trail + capsule
     if (S.trail.length > 1) {
@@ -464,7 +567,7 @@
       arrow(ctx, sx, sy, sx + S.vx / v * L, sy - S.vy / v * L, '#E08A2B', 2.5, 9);
     }
     dot(sx, sy, '#E08A2B', 7); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 2 * Math.PI); ctx.stroke();
-    if (S.done === 'impact') label(ctx, 'impact', sx + 10, sy - 14, '#c0392b', 14, 'left', true);
+
     if (S.done === 'escaped') label(ctx, 'escaped Earth →', w / 2, h - 16, '#2e7d32', 14, 'center', true);
 
     // scale note
@@ -472,7 +575,8 @@
     if (X > 1) notes.push('Altitude exaggerated ×10: the true orbit hugs the Earth');
     else if ($('exag').checked && O.ell) notes.push('High orbit: shown at true scale');
     else notes.push('True scale');
-    if ($('wedge').checked && O.ell && !O.hits) notes.push(X > 1 ? 'wedges equal in time (areas equal only at true scale)' : 'each wedge = τ/12: equal areas');
+    if (inAtmosphere() && !S.done) notes.push('in the atmosphere: slow motion ×10');
+    if ($('wedge').checked && O.ell && !O.hits && !S.post && !S.entered) notes.push(X > 1 ? 'wedges equal in time (areas equal only at true scale)' : 'each wedge = τ/12: equal areas');
     label(ctx, notes.join(' · '), 10, 16, '#6b7280', 13, 'left');
   }
 
@@ -498,9 +602,47 @@
     if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
     const pad = (hi - lo) * 0.12; return [lo - pad, hi + pad];
   }
+  function chartMode() {
+    const re = !!(S && (S.retro || S.entered));
+    $('chartTitle').textContent = re ? 'Reentry · altitude and speed vs. time' : 'One orbit · altitude and speed vs. time';
+    if (re) $('chartNote').innerHTML = 'Air drag turns orbital speed into heat. The deceleration peaks deep in the atmosphere' +
+      (S.gmax > 0.5 ? ' (peak so far <b>' + S.gmax.toFixed(1) + ' g</b>)' : '') + '. Drogue at 6.4 km, main chute at 3 km.';
+    else if (O) buildChart();
+  }
+  function drawReentry(ctx, w, h) {
+    const H = S.hist; if (H.length < 2) { label(ctx, S.retro ? 'Coasting down to the atmosphere…' : 'Entering the atmosphere…', w / 2, h / 2, '#6b7280', 15, 'center'); return; }
+    const t0 = (S.retro || S.entered).t, tEnd = Math.max(H[H.length - 1][0] - t0, 60);
+    const L = 58, Rm = 58, T = 14, B = 36, pw = w - L - Rm, ph = h - T - B;
+    const amax = Math.max(...H.map(p => p[1])) * 1.08, vmax = Math.max(...H.map(p => p[2])) * 1.08;
+    const X = t => L + pw * (t - t0) / tEnd, YA = v => T + ph * (1 - v / amax), YV = v => T + ph * (1 - v / vmax);
+    ctx.strokeStyle = '#d7deea'; ctx.lineWidth = 1; ctx.strokeRect(L, T, pw, ph);
+    ctx.font = '13px Calibri, sans-serif'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= 4; i++) {
+      const y = T + ph * i / 4;
+      ctx.strokeStyle = '#eef0f4'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillStyle = '#1E2A4A'; ctx.textAlign = 'right'; ctx.fillText((amax * (1 - i / 4)).toFixed(0), L - 6, y);
+      ctx.fillStyle = '#E08A2B'; ctx.textAlign = 'left'; ctx.fillText((vmax * (1 - i / 4)).toFixed(2), L + pw + 6, y);
+    }
+    ctx.fillStyle = '#6b7280'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let i = 0; i <= 4; i++) ctx.fillText((tEnd / 60 * i / 4).toFixed(1), L + pw * i / 4, T + ph + 4);
+    ctx.fillText('minutes since ' + (S.retro ? 'retrofire' : 'entering the atmosphere'), L + pw / 2, T + ph + 19);
+    ctx.save(); ctx.translate(14, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillStyle = '#1E2A4A'; ctx.fillText('altitude (km)', 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(w - 12, T + ph / 2); ctx.rotate(Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillStyle = '#E08A2B'; ctx.fillText('speed (km/s)', 0, 0); ctx.restore();
+    const line = (idx, Y, col) => { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); H.forEach((p, i) => { i ? ctx.lineTo(X(p[0]), Y(p[idx])) : ctx.moveTo(X(p[0]), Y(p[idx])); }); ctx.stroke(); };
+    line(1, YA, '#1E2A4A'); line(2, YV, '#E08A2B');
+    // peak deceleration marker
+    let k = 0; H.forEach((p, i) => { if (p[1] > 6.4 && p[3] > H[k][3]) k = i; });
+    if (H[k][3] > 0.5) {
+      const x = X(H[k][0]);
+      ctx.strokeStyle = 'rgba(192,57,43,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke(); ctx.setLineDash([]);
+      label(ctx, 'peak ' + H[k][3].toFixed(1) + ' g at ' + H[k][1].toFixed(0) + ' km', Math.min(x + 6, L + pw - 150), T + 14, '#c0392b', 13, 'left', true);
+    }
+  }
   function drawChart() {
     const c = setup(chartCv, 0.46), { ctx, w, h } = c;
     ctx.clearRect(0, 0, w, h);
+    if (S.retro || S.entered) { drawReentry(ctx, w, h); return; }
     if (!C) { label(ctx, 'No periodic orbit', w / 2, h / 2, '#6b7280', 15, 'center'); return; }
     const L = 58, Rm = 58, T = 14, B = 36, pw = w - L - Rm, ph = h - T - B;
     let [a0, a1] = niceRange(Math.min(...C.pts.map(p => p[1])), Math.max(...C.pts.map(p => p[1]))); a0 = Math.max(0, a0);
@@ -535,20 +677,27 @@
     const r = Math.hypot(S.x, S.y), v = Math.hypot(S.vx, S.vy);
     const vr = (S.x * S.vx + S.y * S.vy) / r, vt = (S.x * S.vy - S.y * S.vx) / r;
     $('lT').textContent = hms(S.t);
-    $('lN').textContent = O.ell && !O.hits ? String(Math.floor(S.t / O.tau) + 1) + (preset === 'glenn' ? ' (Glenn flew 3)' : '') : '—';
+    $('lN').textContent = O.ell && !O.hits && !S.entered ? String(Math.floor(S.t / O.tau) + 1) + (preset === 'glenn' ? ' (Glenn flew 3)' : '') : '—';
     $('lAlt').textContent = ((r - R) / 1e3).toFixed(1) + ' km';
     $('lV').textContent = (v / 1e3).toFixed(3) + ' km/s';
     $('lVr').textContent = (vr / 1e3).toFixed(3) + ' km/s';
     $('lVt').textContent = (vt / 1e3).toFixed(3) + ' km/s';
     $('lH').textContent = (r * vt / 1e10).toFixed(4) + ' × 10¹⁰';
     $('lEn').textContent = ((v * v / 2 - K2 / r) / 1e6).toFixed(3) + ' MJ/kg';
+    $('lG').textContent = S.gnow > 0.005 ? S.gnow.toFixed(2) + ' g' : '—';
+    $('lGmax').textContent = S.gmax > 0.005 ? S.gmax.toFixed(1) + ' g' : '—';
+    $('lRetro').textContent = S.retro ? hms(S.retro.t) : '—';
+    $('lSplash').textContent = S.splash ? hms(S.splash.t) : '—';
+    $('lDur').textContent = S.retro && S.splash ? ((S.splash.t - S.retro.t) / 60).toFixed(1) + ' min' : '—';
+    $('lRange').textContent = S.retro && S.splash ? Math.round(downrange()).toLocaleString() + ' km' : '—';
+    if (S.entered && !S.done) chartMode();
   }
 
   // ---------- loop ----------
   let last = performance.now(), lastLive = 0;
   function frame(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
-    if (playing) step(dt * +$('warp').value);
+    if (playing) { let wf = +$('warp').value; if (inAtmosphere()) wf = Math.min(wf, 10); step(dt * wf); }
     drawOrbit(); drawChart();
     if (t - lastLive > 100) { live(); lastLive = t; }
     requestAnimationFrame(frame);
@@ -560,6 +709,9 @@
   [h0El, v0El, g0El].forEach(el => el.addEventListener('input', () => { preset = null; recompute(); }));
   $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; });
   $('reset').addEventListener('click', () => { resetSim(); });
+  $('retro').addEventListener('click', fireRetro);
+  dvEl.addEventListener('input', () => { $('dvVal').textContent = dvEl.value + ' m/s'; });
+  $('dvVal').textContent = dvEl.value + ' m/s';
   ['exag', 'wedge', 'vvec'].forEach(id => $(id).addEventListener('input', () => view()));
   window.addEventListener('resize', () => view());
 
