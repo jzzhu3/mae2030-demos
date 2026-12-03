@@ -5,6 +5,7 @@ In-class HTML/JS simulations for MAE 2030 (Introduction to Aerospace Engineering
 ## Contents
 - `index.html` — landing page listing the demos
 - `kinetic-temperature/` — Temperature & Molecular Motion (kinetic theory, v_rms ∝ √T, live Maxwell–Boltzmann)
+- `orbit/` — Orbits: Check Glenn's Numbers (Friendship 7 period and speeds, Kepler's second law, burnout state → orbit, reentry or escape)
 
 ## Publish to GitHub Pages
 

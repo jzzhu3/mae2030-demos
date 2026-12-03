@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbits: Check Glenn's Numbers</title>
+<style>
+  :root { --navy:#1E2A4A; --orange:#E08A2B; --ice:#EEF2F8; --cream:#FBEEE0; --grey:#6b7280; --line:#d7deea; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family:Calibri, "Segoe UI", system-ui, sans-serif; color:var(--navy); background:#fff; }
+  header { background:var(--navy); color:#fff; padding:14px 20px; }
+  header .eyebrow { color:var(--orange); font-size:13px; letter-spacing:.12em; font-weight:700; text-transform:uppercase; }
+  header h1 { margin:2px 0 0; font-family:"Bookman Old Style", Georgia, serif; font-size:22px; font-weight:600; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  .controls { background:var(--ice); border-radius:12px; padding:14px 18px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; }
+  .bar + .bar { margin-top:12px; }
+  .tabs { display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:#fff; }
+  .tabs button { border:0; background:#fff; color:var(--navy); font:inherit; font-size:15px; font-weight:700; padding:7px 14px; cursor:pointer; }
+  .tabs button.on { background:var(--navy); color:#fff; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .presets button, .btn { border:1px solid var(--line); background:#fff; color:var(--navy); font:inherit; font-size:14px; padding:6px 11px; border-radius:8px; cursor:pointer; }
+  .presets button.on { border-color:var(--orange); background:var(--cream); font-weight:700; }
+  .btn.primary { background:var(--orange); border-color:var(--orange); color:#fff; font-weight:700; min-width:86px; }
+  .sliders { display:flex; flex-wrap:wrap; gap:12px 28px; }
+  .ctl { display:flex; flex-direction:column; min-width:220px; flex:1; }
+  .ctl label { font-size:16px; font-weight:700; display:flex; justify-content:space-between; gap:8px; }
+  .ctl label .v { color:var(--orange); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  input[type=range] { width:100%; accent-color:var(--orange); }
+  select { font:inherit; font-size:14px; padding:5px 6px; border-radius:7px; border:1px solid var(--line); background:#fff; color:var(--navy); }
+  .chk { font-size:15px; display:flex; align-items:center; gap:6px; }
+  .grid { display:grid; grid-template-columns:1.25fr 1fr; gap:16px; margin-top:16px; }
+  @media (max-width:860px){ .grid { grid-template-columns:1fr; } }
+  .card { border:1px solid var(--line); border-radius:12px; padding:12px; background:#fff; }
+  .card h2 { margin:0 0 6px; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:var(--orange); }
+  canvas { width:100%; display:block; border-radius:8px; }
+  table { width:100%; border-collapse:collapse; font-size:16px; }
+  td { padding:5px 6px; border-bottom:1px solid #eef0f4; vertical-align:middle; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; font-weight:700; white-space:nowrap; }
+  tr.q td { background:var(--cream); }
+  tr.q td:first-child { border-left:4px solid var(--orange); }
+  .qn { display:inline-block; background:var(--navy); color:#fff; border-radius:5px; font-size:12px; font-weight:700; padding:1px 6px; margin-right:6px; }
+  .m { font-family:"Cambria Math", "STIX Two Math", serif; font-style:italic; }
+  .status { margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--ice); font-size:15px; line-height:1.4; }
+  .status.warn { background:#fdecea; color:#8a1f11; }
+  .status.ok { background:#e9f6ee; color:#1c5b34; }
+  .note { font-size:14px; color:var(--grey); margin-top:8px; line-height:1.45; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; font-size:14px; margin-top:6px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:4px; vertical-align:-1px; }
+  .legend i.ln { width:16px; height:4px; border-radius:2px; vertical-align:middle; }
+  .live { display:grid; grid-template-columns:1fr 1fr; gap:6px 16px; font-size:16px; }
+  .live div { display:flex; justify-content:space-between; border-bottom:1px solid #eef0f4; padding:4px 0; }
+  .live b { font-variant-numeric:tabular-nums; }
+  .live .const b { color:var(--orange); }
+  .nasa { font-size:14px; color:var(--grey); }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">MAE 2030 · Anderson §8.4–8.5</div>
+  <h1>Orbits: Check Glenn's Numbers</h1>
+</header>
+<main>
+  <div class="controls">
+    <div class="bar">
+      <div class="tabs" role="tablist">
+        <button id="tabPA" class="on">Perigee &amp; apogee</button>
+        <button id="tabBO">Burnout state</button>
+      </div>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div class="bar sliders" id="slidersPA">
+      <div class="ctl"><label><span>Perigee altitude</span><span class="v" id="hpVal"></span></label><input id="hp" type="range" min="100" max="2000" step="1" value="161"></div>
+      <div class="ctl"><label><span>Apogee altitude</span><span class="v" id="haVal"></span></label><input id="ha" type="range" min="0" max="1000" step="1"></div>
+    </div>
+    <div class="bar sliders" id="slidersBO" hidden>
+      <div class="ctl"><label><span>Burnout altitude</span><span class="v" id="h0Val"></span></label><input id="h0" type="range" min="100" max="1500" step="1" value="161"></div>
+      <div class="ctl"><label><span>Burnout speed <span class="m">V</span></span><span class="v" id="v0Val"></span></label><input id="v0" type="range" min="5" max="12" step="0.001" value="7.837"></div>
+      <div class="ctl"><label><span>Flight-path angle <span class="m">γ</span> above horizontal</span><span class="v" id="g0Val"></span></label><input id="g0" type="range" min="-15" max="30" step="0.1" value="0"></div>
+    </div>
+    <div class="bar">
+      <button class="btn primary" id="play">Pause</button>
+      <button class="btn" id="reset">Restart</button>
+      <label class="chk">Time warp
+        <select id="warp"><option value="30">×30</option><option value="100" selected>×100</option><option value="300">×300</option><option value="1000">×1000</option><option value="3000">×3000</option></select>
+      </label>
+      <label class="chk"><input id="exag" type="checkbox" checked>Exaggerate altitude ×10</label>
+      <label class="chk"><input id="wedge" type="checkbox">Equal-area wedges (Kepler II)</label>
+      <label class="chk"><input id="vvec" type="checkbox" checked>Velocity vector</label>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Orbit around Earth</h2>
+      <canvas id="orbit"></canvas>
+      <div class="legend">
+        <span><i style="background:#E08A2B"></i>Capsule</span>
+        <span><i style="background:#c0392b"></i>Perigee</span>
+        <span><i style="background:#1E2A4A"></i>Apogee</span>
+        <span id="lgBurn" hidden><i style="background:#2e7d32"></i>Burnout point</span>
+        <span><i class="ln" style="background:#9cc3ea"></i>100 km (edge of atmosphere)</span>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+    <div class="card">
+      <h2>Glenn's three questions</h2>
+      <table id="tbl">
+        <tr><td>Perigee <span class="m">r</span><sub>min</sub> (altitude)</td><td class="n" id="tRmin"></td></tr>
+        <tr><td>Apogee <span class="m">r</span><sub>max</sub> (altitude)</td><td class="n" id="tRmax"></td></tr>
+        <tr><td>Semimajor axis <span class="m">a</span> = (<span class="m">r</span><sub>min</sub> + <span class="m">r</span><sub>max</sub>)/2</td><td class="n" id="tA"></td></tr>
+        <tr><td>Eccentricity <span class="m">e</span></td><td class="n" id="tE"></td></tr>
+        <tr class="q"><td><span class="qn">1</span>Period <span class="m">τ</span> = 2π√(<span class="m">a</span>³/<span class="m">k</span>²)</td><td class="n" id="tTau"></td></tr>
+        <tr class="q"><td><span class="qn">2</span>Speed at perigee <span class="m">V<sub>p</sub></span> = <span class="m">h</span>/<span class="m">r</span><sub>min</sub></td><td class="n" id="tVp"></td></tr>
+        <tr class="q"><td><span class="qn">3</span>Speed at apogee <span class="m">V<sub>a</sub></span> = <span class="m">h</span>/<span class="m">r</span><sub>max</sub></td><td class="n" id="tVa"></td></tr>
+        <tr><td>Angular momentum per unit mass <span class="m">h</span></td><td class="n" id="tH"></td></tr>
+        <tr><td>Energy per unit mass <span class="m">H/m</span> = <span class="m">V</span>²/2 − <span class="m">k</span>²/<span class="m">r</span></td><td class="n" id="tEn"></td></tr>
+        <tr><td>Trajectory</td><td class="n" id="tType"></td></tr>
+      </table>
+      <div class="nasa" id="nasa"></div>
+      <div class="note">Two-body model: spherical Earth, <span class="m">R</span> = 6378 km, <span class="m">k</span>² = <span class="m">GM</span> = 3.986 × 10¹⁴ m³/s², no drag, no Earth rotation. Same values as the lecture slides.</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>One orbit · altitude and speed vs. time</h2>
+      <canvas id="chart"></canvas>
+      <div class="legend">
+        <span><i class="ln" style="background:#1E2A4A"></i>Altitude (left axis)</span>
+        <span><i class="ln" style="background:#E08A2B"></i>Speed (right axis)</span>
+      </div>
+      <div class="note" id="chartNote">Lowest point = fastest point: that is Kepler's second law, <span class="m">V<sub>p</sub> r</span><sub>min</sub> = <span class="m">V<sub>a</sub> r</span><sub>max</sub>.</div>
+    </div>
+    <div class="card">
+      <h2>Live readout</h2>
+      <div class="live">
+        <div><span>Elapsed time</span><b id="lT"></b></div>
+        <div><span>Orbit number</span><b id="lN"></b></div>
+        <div><span>Altitude</span><b id="lAlt"></b></div>
+        <div><span>Speed <span class="m">V</span></span><b id="lV"></b></div>
+        <div><span>Radial <span class="m">V<sub>r</sub></span></span><b id="lVr"></b></div>
+        <div><span>Tangential <span class="m">V<sub>θ</sub></span></span><b id="lVt"></b></div>
+        <div class="const"><span><span class="m">h</span> = <span class="m">r V<sub>θ</sub></span></span><b id="lH"></b></div>
+        <div class="const"><span><span class="m">H/m</span></span><b id="lEn"></b></div>
+      </div>
+      <div class="note">Altitude, speed and both velocity components keep changing, but the two orange numbers stay constant: angular momentum and energy are conserved (§8.4.1).</div>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  // ---------- constants (match the lecture slides) ----------
+  const K2 = 3.986e14;        // m^3/s^2
+  const R = 6378e3;           // m
+  const ATM = 100e3;          // m, edge of atmosphere marker
+  const NASA_TAU = 88 + 29 / 60; // min, Friendship 7 measured period
+
+  const $ = id => document.getElementById(id);
+  const hpEl = $('hp'), haEl = $('ha'), h0El = $('h0'), v0El = $('v0'), g0El = $('g0');
+
+  // apogee slider: log scale 100 .. 40000 km
+  const HA_MIN = 100, HA_MAX = 40000;
+  const haFromPos = p => HA_MIN * Math.pow(HA_MAX / HA_MIN, p / 1000);
+  const posFromHa = h => Math.round(1000 * Math.log(h / HA_MIN) / Math.log(HA_MAX / HA_MIN));
+
+  let mode = 'PA';
+  let haKm = 261;
+  let preset = 'glenn';
+
+  const PRESETS = [
+    { id: 'glenn', label: 'Friendship 7 (161 × 261 km)', mode: 'PA', hp: 161, ha: 261 },
+    { id: 'iss',   label: 'ISS (≈ 420 km circular)',     mode: 'PA', hp: 420, ha: 420 },
+    { id: 'gto',   label: 'Transfer to GEO (250 × 35,786 km)', mode: 'PA', hp: 250, ha: 35786, warp: 1000 },
+    { id: 'steep', label: 'Glenn, burnout 1° too steep', mode: 'BO', h0: 161, v0: 7.837, g0: 1 },
+    { id: 'slow',  label: 'Too slow (7.5 km/s)',         mode: 'BO', h0: 200, v0: 7.5, g0: 0 },
+    { id: 'esc',   label: 'Escape (11.2 km/s)',          mode: 'BO', h0: 200, v0: 11.2, g0: 0, warp: 300 },
+  ];
+  const presetBox = $('presets');
+  PRESETS.forEach(p => {
+    const b = document.createElement('button'); b.textContent = p.label; b.dataset.id = p.id;
+    b.addEventListener('click', () => applyPreset(p)); presetBox.appendChild(b);
+  });
+  function applyPreset(p) {
+    preset = p.id;
+    setMode(p.mode, true);
+    if (p.mode === 'PA') { hpEl.value = p.hp; haKm = p.ha; haEl.value = posFromHa(p.ha); }
+    else { h0El.value = p.h0; v0El.value = p.v0; g0El.value = p.g0; }
+    $('warp').value = String(p.warp || 100);
+    recompute();
+  }
+  function markPreset() {
+    presetBox.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.id === preset));
+  }
+  function setMode(m, quiet) {
+    mode = m;
+    $('tabPA').classList.toggle('on', m === 'PA'); $('tabBO').classList.toggle('on', m === 'BO');
+    $('slidersPA').hidden = m !== 'PA'; $('slidersBO').hidden = m !== 'BO';
+    $('lgBurn').hidden = m !== 'BO';
+    if (!quiet) { // carry the current orbit across: perigee/apogee -> burnout at perigee
+      if (m === 'BO' && O) { h0El.value = Math.round((O.r0 - R) / 1e3); v0El.value = (O.V0 / 1e3).toFixed(3); g0El.value = 0; }
+      preset = null; recompute();
+    }
+  }
+  $('tabPA').addEventListener('click', () => setMode('PA'));
+  $('tabBO').addEventListener('click', () => setMode('BO'));
+
+  // ---------- orbit from inputs ----------
+  let O = null;
+  function recompute() {
+    let r0, V0, g0;
+    if (mode === 'PA') {
+      const hp = +hpEl.value;
+      haKm = Math.max(haKm, hp);
+      const rp = R + hp * 1e3, ra = R + haKm * 1e3, a = (rp + ra) / 2;
+      r0 = rp; V0 = Math.sqrt(K2 * (2 / rp - 1 / a)); g0 = 0;
+      $('hpVal').textContent = hp + ' km';
+      $('haVal').textContent = Math.round(haKm).toLocaleString() + ' km';
+    } else {
+      r0 = R + (+h0El.value) * 1e3; V0 = (+v0El.value) * 1e3; g0 = (+g0El.value) * Math.PI / 180;
+      $('h0Val').textContent = h0El.value + ' km';
+      $('v0Val').textContent = (+v0El.value).toFixed(3) + ' km/s';
+      $('g0Val').textContent = (+g0El.value).toFixed(1) + '°';
+    }
+    const en = V0 * V0 / 2 - K2 / r0;            // H/m
+    const h = r0 * V0 * Math.cos(g0);            // r V_theta
+    const e = Math.sqrt(Math.max(0, 1 + 2 * h * h * en / (K2 * K2)));
+    const p = h * h / K2;
+    const rmin = p / (1 + e);
+    const ell = e < 1 - 1e-9;
+    const a = ell ? p / (1 - e * e) : -K2 / (2 * en);
+    const rmax = ell ? p / (1 - e) : Infinity;
+    const tau = ell ? 2 * Math.PI * Math.sqrt(a * a * a / K2) : NaN;
+    // true anomaly at burnout (perigee at theta = 0, motion counter-clockwise)
+    let th0 = 0;
+    if (e > 1e-9) {
+      const c = Math.max(-1, Math.min(1, (p / r0 - 1) / e));
+      th0 = Math.acos(c) * (g0 < 0 ? -1 : 1);
+      if (Math.abs(g0) < 1e-12) th0 = c < 0 ? Math.PI : 0;
+    }
+    // time since perigee at burnout (ellipse)
+    let t0 = 0;
+    if (ell && e > 1e-9) {
+      const E0 = 2 * Math.atan2(Math.sqrt(1 - e) * Math.sin(th0 / 2), Math.sqrt(1 + e) * Math.cos(th0 / 2));
+      t0 = (E0 - e * Math.sin(E0)) / (2 * Math.PI) * tau;
+      if (t0 < 0) t0 += tau;
+    }
+    O = { r0, V0, g0, en, h, e, p, a, rmin, rmax, tau, ell, th0, t0,
+          vcirc: Math.sqrt(K2 / r0), vesc: Math.sqrt(2 * K2 / r0),
+          hits: rmin < R, inAtm: rmin < R + ATM };
+    markPreset();
+    resetSim();
+    fillTable();
+    buildChart();
+    view();
+  }
+
+  // ---------- table ----------
+  const km = m => (m / 1e3).toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const alt = r => (r - R) / 1e3;
+  function fmtAlt(r) {
+    const a = alt(r);
+    return a < 0 ? 'below surface' : a.toLocaleString(undefined, { maximumFractionDigits: a < 1000 ? 1 : 0 }) + ' km';
+  }
+  function fillTable() {
+    const o = O;
+    $('tRmin').textContent = km(o.rmin) + ' km (' + fmtAlt(o.rmin) + ')';
+    $('tRmax').textContent = o.ell ? km(o.rmax) + ' km (' + fmtAlt(o.rmax) + ')' : '∞ (not closed)';
+    $('tA').textContent = o.ell ? km(o.a) + ' km' : '—';
+    $('tE').textContent = o.e.toFixed(o.e < 0.1 ? 5 : 4);
+    $('tTau').textContent = o.hits ? '— (hits Earth first)' : o.ell ? (o.tau / 60).toFixed(1) + ' min' + (o.tau > 7200 ? ' (' + (o.tau / 3600).toFixed(2) + ' h)' : '') : '— (does not return)';
+    $('tVp').textContent = o.hits ? '— (hits Earth first)' : (o.h / o.rmin / 1e3).toFixed(2) + ' km/s';
+    $('tVa').textContent = o.ell ? (o.h / o.rmax / 1e3).toFixed(2) + ' km/s' : '—';
+    $('tH').textContent = (o.h / 1e10).toFixed(3) + ' × 10¹⁰ m²/s';
+    $('tEn').textContent = (o.en / 1e6).toFixed(2) + ' MJ/kg';
+    let type;
+    if (o.e < 1e-3) type = 'circle (e ≈ 0)';
+    else if (o.ell) type = 'ellipse';
+    else if (Math.abs(o.e - 1) < 2e-3) type = 'parabola (escape)';
+    else type = 'hyperbola (escape)';
+    $('tType').textContent = type;
+    $('nasa').innerHTML = preset === 'glenn'
+      ? 'NASA measured period for Friendship 7: <b>88 min 29 s</b> (88.5 min). This model: ' + (o.tau / 60).toFixed(1) + ' min, within ' + (100 * Math.abs(o.tau / 60 - NASA_TAU) / NASA_TAU).toFixed(1) + '%.'
+      : '';
+    // status line
+    const st = $('status');
+    const vtxt = 'Reference speeds at the burnout altitude: <span class="m">V</span><sub>circ</sub> = ' + (o.vcirc / 1e3).toFixed(2) +
+                 ' km/s, <span class="m">V</span><sub>esc</sub> = ' + (o.vesc / 1e3).toFixed(2) + ' km/s.';
+    if (!o.ell) { st.className = 'status ok'; st.innerHTML = '<b>H/m ≥ 0: the capsule escapes Earth.</b> ' + vtxt; }
+    else if (o.hits) { st.className = 'status warn'; st.innerHTML = '<b>H/m &lt; 0, so it is bound, but the perigee is below the surface: the capsule hits Earth.</b> ' + vtxt; }
+    else if (o.inAtm) { st.className = 'status warn'; st.innerHTML = '<b>Bound, but the perigee (' + fmtAlt(o.rmin) + ') is inside the atmosphere: drag would bring the capsule down (drag is not modeled).</b> ' + vtxt; }
+    else { st.className = 'status ok'; st.innerHTML = '<b>Bound orbit; the perigee clears the atmosphere.</b> ' + vtxt; }
+  }
+
+  // ---------- simulation (RK4, two-body) ----------
+  let S = null, playing = true;
+  function resetSim() {
+    const o = O, th = o.th0;
+    const vk = Math.sqrt(K2 / o.p);
+    S = { t: 0, x: o.r0 * Math.cos(th), y: o.r0 * Math.sin(th),
+          vx: -vk * Math.sin(th), vy: vk * (o.e + Math.cos(th)), done: '', trail: [] };
+    if (o.p === 0) { S.vx = o.V0 * Math.cos(th); S.vy = o.V0 * Math.sin(th); }
+  }
+  function acc(x, y) { const r2 = x * x + y * y, r = Math.sqrt(r2), f = -K2 / (r2 * r); return [f * x, f * y]; }
+  function rk4(s, dt) {
+    const [a1x, a1y] = acc(s.x, s.y);
+    const x2 = s.x + s.vx * dt / 2, y2 = s.y + s.vy * dt / 2, vx2 = s.vx + a1x * dt / 2, vy2 = s.vy + a1y * dt / 2;
+    const [a2x, a2y] = acc(x2, y2);
+    const x3 = s.x + vx2 * dt / 2, y3 = s.y + vy2 * dt / 2, vx3 = s.vx + a2x * dt / 2, vy3 = s.vy + a2y * dt / 2;
+    const [a3x, a3y] = acc(x3, y3);
+    const x4 = s.x + vx3 * dt, y4 = s.y + vy3 * dt, vx4 = s.vx + a3x * dt, vy4 = s.vy + a3y * dt;
+    const [a4x, a4y] = acc(x4, y4);
+    s.x += dt / 6 * (s.vx + 2 * vx2 + 2 * vx3 + vx4);
+    s.y += dt / 6 * (s.vy + 2 * vy2 + 2 * vy3 + vy4);
+    s.vx += dt / 6 * (a1x + 2 * a2x + 2 * a3x + a4x);
+    s.vy += dt / 6 * (a1y + 2 * a2y + 2 * a3y + a4y);
+    s.t += dt;
+  }
+  function step(dtSim) {
+    if (S.done) return;
+    const hmax = O.ell ? Math.max(1, O.tau / 4000) : 5;
+    const n = Math.max(1, Math.ceil(dtSim / hmax)), dt = dtSim / n;
+    for (let i = 0; i < n; i++) {
+      rk4(S, dt);
+      const r = Math.hypot(S.x, S.y);
+      if (r < R) { S.done = 'impact'; break; }
+      if (!O.ell && r > 12 * R) { S.done = 'escaped'; break; }
+    }
+    S.trail.push([S.x, S.y]);
+    if (S.trail.length > 900) S.trail.shift();
+  }
+
+  // ---------- canvas helpers ----------
+  function setup(cv, aspect) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth, h = Math.round(w * aspect);
+    cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+  function arrow(ctx, x0, y0, x1, y1, color, lw = 3, head = 10) {
+    const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+    if (L < 3) return;
+    const ux = dx / L, uy = dy / L;
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - ux * head * 0.8, y1 - uy * head * 0.8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    ctx.lineTo(x1 - ux * head - uy * head * 0.5, y1 - uy * head + ux * head * 0.5);
+    ctx.lineTo(x1 - ux * head + uy * head * 0.5, y1 - uy * head - ux * head * 0.5);
+    ctx.closePath(); ctx.fill();
+  }
+  function label(ctx, t, x, y, color = '#1E2A4A', size = 14, align = 'left', bold = false) {
+    ctx.font = `${bold ? '700 ' : ''}${size}px Calibri, "Segoe UI", sans-serif`;
+    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(t).width, x0 = align === 'center' ? x - tw / 2 : align === 'right' ? x - tw : x;
+    ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillRect(x0 - 3, y - size * 0.62, tw + 6, size * 1.24);
+    ctx.fillStyle = color; ctx.fillText(t, x, y);
+  }
+
+  // ---------- orbit view ----------
+  const orbitCv = $('orbit');
+  let V = null;
+  function exagFactor() {
+    if (!$('exag').checked) return 1;
+    const top = O.ell ? alt(O.rmax) * 1e3 : Infinity;
+    return top <= 3000e3 ? 10 : 1;   // only for low orbits
+  }
+  function view() {
+    const c = setup(orbitCv, 0.78);
+    const X = exagFactor();
+    const D = r => (r >= R ? R + (r - R) * X : r);   // displayed radius (exaggerate altitude only)
+    const ring = D(R + ATM);
+    let xmin = -ring, xmax = ring, ymin = -ring, ymax = ring;
+    const thLim = O.ell ? Math.PI : Math.acos(-1 / O.e) - 0.02;
+    for (let i = 0; i <= 360; i++) {
+      const th = -thLim + 2 * thLim * i / 360, r = O.p / (1 + O.e * Math.cos(th));
+      if (!O.ell && D(r) > 3.6 * R) continue;
+      const d = D(r), x = d * Math.cos(th), y = d * Math.sin(th);
+      xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); ymin = Math.min(ymin, y); ymax = Math.max(ymax, y);
+    }
+    const sc = Math.min((c.w - 150) / (xmax - xmin), (c.h - 70) / (ymax - ymin));
+    const cx = c.w / 2 - sc * (xmin + xmax) / 2, cy = c.h / 2 + sc * (ymin + ymax) / 2;
+    V = { ...c, X, D, sc, cx, cy };
+  }
+  function toScreen(x, y) {
+    const r = Math.hypot(x, y); if (r === 0) return [V.cx, V.cy];
+    const f = V.D(r) / r;
+    return [V.cx + x * f * V.sc, V.cy - y * f * V.sc];
+  }
+  function polar(r, th) { return toScreen(r * Math.cos(th), r * Math.sin(th)); }
+  function rOf(th) { return O.p / (1 + O.e * Math.cos(th)); }
+  function kepTheta(M) { // ellipse: mean anomaly -> true anomaly
+    const e = O.e; let E = e < 0.8 ? M : Math.PI;
+    for (let i = 0; i < 30; i++) { const d = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= d; if (Math.abs(d) < 1e-12) break; }
+    return 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2));
+  }
+
+  function drawOrbit() {
+    const { ctx, w, h, sc, cx, cy, X, D } = V;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#fbfcfe'; ctx.fillRect(0, 0, w, h);
+
+    // equal-area wedges
+    if ($('wedge').checked && O.ell && !O.hits) {
+      const N = 12;
+      for (let k = 0; k < N; k++) {
+        const t1 = kepTheta(2 * Math.PI * k / N), t2 = kepTheta(2 * Math.PI * (k + 1) / N);
+        let a1 = t1, a2 = t2; if (a2 < a1) a2 += 2 * Math.PI;
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        for (let j = 0; j <= 40; j++) { const th = a1 + (a2 - a1) * j / 40; const [px, py] = polar(rOf(th), th); ctx.lineTo(px, py); }
+        ctx.closePath(); ctx.fillStyle = k % 2 ? 'rgba(224,138,43,0.18)' : 'rgba(30,42,74,0.10)'; ctx.fill();
+      }
+    }
+
+    // Earth and atmosphere edge
+    ctx.beginPath(); ctx.arc(cx, cy, R * sc, 0, 2 * Math.PI);
+    const g = ctx.createRadialGradient(cx - R * sc * 0.3, cy - R * sc * 0.3, R * sc * 0.1, cx, cy, R * sc);
+    g.addColorStop(0, '#cfe3f7'); g.addColorStop(1, '#8fb4dc');
+    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = '#5d86b5'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#9cc3ea'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, cy, D(R + ATM) * sc, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+    label(ctx, 'Earth', cx, cy, '#1E2A4A', 15, 'center', true);
+
+    // the conic
+    const thLim = O.ell ? Math.PI : Math.acos(-1 / O.e) - 0.02;
+    const N = 720;
+    let prevIn = null;
+    for (let i = 0; i <= N; i++) {
+      const th = -thLim + 2 * thLim * i / N, r = rOf(th);
+      if (!O.ell && D(r) > 3.6 * R) { prevIn = null; continue; }
+      const inside = r < R;
+      const [px, py] = polar(r, th);
+      if (prevIn === null || inside !== prevIn) {
+        if (prevIn !== null) ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, py);
+        ctx.setLineDash(inside ? [3, 5] : []);
+        ctx.strokeStyle = inside ? 'rgba(30,42,74,0.35)' : '#1E2A4A'; ctx.lineWidth = inside ? 1.2 : 2;
+      } else ctx.lineTo(px, py);
+      prevIn = inside;
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // perigee / apogee / burnout markers
+    const dot = (x, y, col, r = 5) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fillStyle = col; ctx.fill(); };
+    const [ppx, ppy] = polar(O.rmin, 0);
+    if (!O.hits) { dot(ppx, ppy, '#c0392b'); label(ctx, 'perigee', ppx + 10, ppy - 14, '#c0392b', 13, 'left', true); }
+    if (O.ell && O.e > 1e-3) {
+      const [apx, apy] = polar(O.rmax, Math.PI);
+      dot(apx, apy, '#1E2A4A'); label(ctx, 'apogee', apx - 10, apy - 14, '#1E2A4A', 13, 'right', true);
+    }
+    if (mode === 'BO') { const [bx, by] = polar(O.r0, O.th0); dot(bx, by, '#2e7d32', 6); label(ctx, 'burnout', bx + 9, by + 14, '#2e7d32', 13, 'left', true); }
+
+    // trail + capsule
+    if (S.trail.length > 1) {
+      ctx.strokeStyle = 'rgba(224,138,43,0.55)'; ctx.lineWidth = 3; ctx.beginPath();
+      S.trail.forEach(([x, y], i) => { const [px, py] = toScreen(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+      ctx.stroke();
+    }
+    const [sx, sy] = toScreen(S.x, S.y);
+    if ($('vvec').checked && !S.done) {
+      const v = Math.hypot(S.vx, S.vy), L = 34 + 46 * (v / 1e4);
+      arrow(ctx, sx, sy, sx + S.vx / v * L, sy - S.vy / v * L, '#E08A2B', 2.5, 9);
+    }
+    dot(sx, sy, '#E08A2B', 7); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 2 * Math.PI); ctx.stroke();
+    if (S.done === 'impact') label(ctx, 'impact', sx + 10, sy - 14, '#c0392b', 14, 'left', true);
+    if (S.done === 'escaped') label(ctx, 'escaped Earth →', w / 2, h - 16, '#2e7d32', 14, 'center', true);
+
+    // scale note
+    const notes = [];
+    if (X > 1) notes.push('Altitude exaggerated ×10: the true orbit hugs the Earth');
+    else if ($('exag').checked && O.ell) notes.push('High orbit: shown at true scale');
+    else notes.push('True scale');
+    if ($('wedge').checked && O.ell && !O.hits) notes.push(X > 1 ? 'wedges equal in time (areas equal only at true scale)' : 'each wedge = τ/12: equal areas');
+    label(ctx, notes.join(' · '), 10, 16, '#6b7280', 13, 'left');
+  }
+
+  // ---------- chart ----------
+  const chartCv = $('chart');
+  let C = null;
+  function buildChart() {
+    C = null;
+    const note = $('chartNote');
+    if (!O.ell || O.hits) {
+      note.innerHTML = O.ell ? 'The capsule hits Earth before completing an orbit, so there is no repeating cycle to plot.' : 'An escape trajectory never returns, so there is no period to plot.';
+      return;
+    }
+    note.innerHTML = 'Lowest point = fastest point: that is Kepler\'s second law, <span class="m">V<sub>p</sub> r</span><sub>min</sub> = <span class="m">V<sub>a</sub> r</span><sub>max</sub>. Time is measured from perigee.';
+    const N = 300, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const th = kepTheta(2 * Math.PI * i / N), r = rOf(th);
+      pts.push([O.tau * i / N, alt(r), Math.sqrt(K2 * (2 / r - 1 / O.a)) / 1e3]);
+    }
+    C = { pts };
+  }
+  function niceRange(lo, hi) {
+    if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.12; return [lo - pad, hi + pad];
+  }
+  function drawChart() {
+    const c = setup(chartCv, 0.46), { ctx, w, h } = c;
+    ctx.clearRect(0, 0, w, h);
+    if (!C) { label(ctx, 'No periodic orbit', w / 2, h / 2, '#6b7280', 15, 'center'); return; }
+    const L = 58, Rm = 58, T = 14, B = 36, pw = w - L - Rm, ph = h - T - B;
+    let [a0, a1] = niceRange(Math.min(...C.pts.map(p => p[1])), Math.max(...C.pts.map(p => p[1]))); a0 = Math.max(0, a0);
+    const [v0, v1] = niceRange(Math.min(...C.pts.map(p => p[2])), Math.max(...C.pts.map(p => p[2])));
+    const X = t => L + pw * t / O.tau, YA = v => T + ph * (1 - (v - a0) / (a1 - a0)), YV = v => T + ph * (1 - (v - v0) / (v1 - v0));
+    ctx.strokeStyle = '#d7deea'; ctx.lineWidth = 1; ctx.strokeRect(L, T, pw, ph);
+    ctx.font = '13px Calibri, sans-serif'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= 4; i++) {
+      const y = T + ph * i / 4;
+      ctx.strokeStyle = '#eef0f4'; ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillStyle = '#1E2A4A'; ctx.textAlign = 'right'; ctx.fillText((a1 - (a1 - a0) * i / 4).toFixed(a1 - a0 < 50 ? 1 : 0), L - 6, y);
+      ctx.fillStyle = '#E08A2B'; ctx.textAlign = 'left'; ctx.fillText((v1 - (v1 - v0) * i / 4).toFixed(3), L + pw + 6, y);
+    }
+    ctx.fillStyle = '#6b7280'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let i = 0; i <= 4; i++) ctx.fillText((O.tau / 60 * i / 4).toFixed(O.tau > 7200 ? 0 : 1), L + pw * i / 4, T + ph + 4);
+    ctx.fillText('time since perigee (min)', L + pw / 2, T + ph + 19);
+    ctx.save(); ctx.translate(14, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillStyle = '#1E2A4A'; ctx.fillText('altitude (km)', 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(w - 12, T + ph / 2); ctx.rotate(Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillStyle = '#E08A2B'; ctx.fillText('speed (km/s)', 0, 0); ctx.restore();
+    const line = (idx, Y, col) => { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); C.pts.forEach((p, i) => { i ? ctx.lineTo(X(p[0]), Y(p[idx])) : ctx.moveTo(X(p[0]), Y(p[idx])); }); ctx.stroke(); };
+    line(1, YA, '#1E2A4A'); line(2, YV, '#E08A2B');
+    // current time marker
+    if (!S.done) {
+      const tt = ((S.t + O.t0) % O.tau + O.tau) % O.tau, x = X(tt);
+      ctx.strokeStyle = 'rgba(192,57,43,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+
+  // ---------- live readout ----------
+  function hms(t) { const s = Math.floor(t), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60; return `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`; }
+  function live() {
+    const r = Math.hypot(S.x, S.y), v = Math.hypot(S.vx, S.vy);
+    const vr = (S.x * S.vx + S.y * S.vy) / r, vt = (S.x * S.vy - S.y * S.vx) / r;
+    $('lT').textContent = hms(S.t);
+    $('lN').textContent = O.ell && !O.hits ? String(Math.floor(S.t / O.tau) + 1) + (preset === 'glenn' ? ' (Glenn flew 3)' : '') : '—';
+    $('lAlt').textContent = ((r - R) / 1e3).toFixed(1) + ' km';
+    $('lV').textContent = (v / 1e3).toFixed(3) + ' km/s';
+    $('lVr').textContent = (vr / 1e3).toFixed(3) + ' km/s';
+    $('lVt').textContent = (vt / 1e3).toFixed(3) + ' km/s';
+    $('lH').textContent = (r * vt / 1e10).toFixed(4) + ' × 10¹⁰';
+    $('lEn').textContent = ((v * v / 2 - K2 / r) / 1e6).toFixed(3) + ' MJ/kg';
+  }
+
+  // ---------- loop ----------
+  let last = performance.now(), lastLive = 0;
+  function frame(t) {
+    const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    if (playing) step(dt * +$('warp').value);
+    drawOrbit(); drawChart();
+    if (t - lastLive > 100) { live(); lastLive = t; }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- events ----------
+  hpEl.addEventListener('input', () => { preset = null; recompute(); });
+  haEl.addEventListener('input', () => { preset = null; haKm = Math.round(haFromPos(+haEl.value)); recompute(); });
+  [h0El, v0El, g0El].forEach(el => el.addEventListener('input', () => { preset = null; recompute(); }));
+  $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; });
+  $('reset').addEventListener('click', () => { resetSim(); });
+  ['exag', 'wedge', 'vvec'].forEach(id => $(id).addEventListener('input', () => view()));
+  window.addEventListener('resize', () => view());
+
+  haEl.value = posFromHa(261);
+  recompute();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
